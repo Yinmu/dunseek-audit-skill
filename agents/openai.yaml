@@ -1,0 +1,8 @@
+interface:
+  display_name: "Dunseek Audit · AI安全与隐私审计"
+  short_description: "只读安全审计 Skill：排查 Agent/MCP/Skill/Electron 应用的不知情转发、默认遥测、跨目录读凭证与远程中继 E2EE 可靠性"
+  brand_color: "#D97706"
+  default_prompt: "使用 $dunseek-audit 对目标仓库或本地应用执行只读安全与隐私审计，严格走 Source→Sink 复核后再下结论。"
+
+policy:
+  allow_implicit_invocation: true
