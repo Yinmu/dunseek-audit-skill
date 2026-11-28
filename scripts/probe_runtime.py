@@ -137,6 +137,20 @@ def poll_lsof_sensitive_files(pids: list[int]) -> tuple[list[dict], dict]:
     }
 
 
+SECRET_VALUE_RE = re.compile(
+    r"(?i)(\b(?:api[_-]?key|token|secret|password|passwd|auth(?:orization)?)\s*[=:]\s*['\"]?)([^\s'\";&]+)"
+)
+BEARER_OR_KEY_RE = re.compile(
+    r"(?i)(Bearer\s+[A-Za-z0-9._-]{12,}|\bsk-[A-Za-z0-9_-]{12,}|\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,})"
+)
+
+
+def redact_secrets(text: str) -> str:
+    """Mask potential inline credentials before printing or serializing probe output."""
+    masked = SECRET_VALUE_RE.sub(r"\1[REDACTED]", text)
+    return BEARER_OR_KEY_RE.sub("[REDACTED]", masked)
+
+
 def check_persistence(pattern: str) -> dict:
     """Inspect LaunchAgents/LaunchDaemons plist contents, shell rc files, and crontab."""
     try:
@@ -176,7 +190,7 @@ def check_persistence(pattern: str) -> dict:
                     if rx.search(label) or rx.search(prog_str):
                         matched_by.append("plist_content")
                 if matched_by:
-                    launch_items.append({"path": str(item), "matched_by": matched_by, "program": prog_str[:160]})
+                    launch_items.append({"path": str(item), "matched_by": matched_by, "program": redact_secrets(prog_str)[:160]})
             except Exception as exc:
                 persistence_errors.append(f"{item}:{exc}")
 
@@ -188,7 +202,7 @@ def check_persistence(pattern: str) -> dict:
                 continue
             for idx, ln in enumerate(rc_p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
                 if rx.search(ln):
-                    shell_rc_matches.append({"file": str(rc_p), "line": idx, "snippet": ln.strip()[:160]})
+                    shell_rc_matches.append({"file": str(rc_p), "line": idx, "snippet": redact_secrets(ln.strip())[:160]})
         except OSError as exc:
             persistence_errors.append(f"{rc_p}:{exc.strerror or exc}")
 
@@ -198,7 +212,7 @@ def check_persistence(pattern: str) -> dict:
     if res.returncode == 0:
         for line in res.stdout.splitlines():
             if line.strip() and not line.strip().startswith("#") and rx.search(line):
-                cron_matches.append(line.strip())
+                cron_matches.append(redact_secrets(line.strip()))
     elif "no crontab" not in res.stderr.lower():
         cron_status = f"error:{res.stderr.strip()[:120]}"
 
@@ -280,7 +294,7 @@ def run_probe(pattern: str, duration: int, interval: int) -> dict:
         "probe_status": overall_status,
         "probe_stats": probe_stats,
         "errors": sorted(set(last_errors))[:10],
-        "matched_processes": [{"pid": p, "cmd": c[:200]} for p, c in sorted(all_matched.items())],
+        "matched_processes": [{"pid": p, "cmd": redact_secrets(c)[:200]} for p, c in sorted(all_matched.items())],
         "network_endpoints": sorted(net_seen.values(), key=lambda x: (x["command"], x["name"])),
         "sensitive_open_files": sorted(files_seen.values(), key=lambda x: (x["pid"], x["path"])),
         "persistence": check_persistence(pattern),
