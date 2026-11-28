@@ -176,6 +176,17 @@ def check_stdlib_and_zero_network() -> list[str]:
     return errors
 
 
+TEXT_SCAN_SUFFIXES = {".md", ".py", ".yaml", ".yml", ".json", ".txt", ".toml", ".sh"}
+PRIVATE_LEAK_PATTERNS = [
+    (re.compile(r"/Users/[A-Za-z0-9._-]+"), "hardcoded macOS user path (/Users/...)"),
+    (re.compile(r"/home/[A-Za-z0-9._-]+"), "hardcoded Linux user path (/home/...)"),
+    (re.compile(r"[A-Za-z]:\\Users\\[A-Za-z0-9._-]+"), "hardcoded Windows user path"),
+    (re.compile(r"https?://[a-z0-9-]+\.feishu\.cn/base/[A-Za-z0-9]+"), "hardcoded Feishu Bitable URL"),
+    (re.compile(r"--base-token\s+(?!<)[A-Za-z0-9]{16,}"), "hardcoded Feishu base token"),
+    (re.compile(r"本工作区为.+本人账号服务"), "personal account lock leaked into public skill"),
+]
+
+
 def check_repo_hygiene() -> list[str]:
     errors: list[str] = []
     for item in SKILL_ROOT.rglob("*"):
@@ -190,6 +201,23 @@ def check_repo_hygiene() -> list[str]:
             errors.append(f"Forbidden binary/dataset file in skill repo: {item.relative_to(SKILL_ROOT)}")
         if item.stat().st_size > 512 * 1024:
             errors.append(f"Oversized file (>512KB): {item.relative_to(SKILL_ROOT)}")
+    return errors
+
+
+def check_public_privacy() -> list[str]:
+    """Ensure no hardcoded local machine paths, private tokens, or personal locks appear in the public skill."""
+    errors: list[str] = []
+    self_path = Path(__file__).resolve()
+    for item in SKILL_ROOT.rglob("*"):
+        if any(part in IGNORE_COPY_NAMES for part in item.parts) or item.is_symlink() or not item.is_file():
+            continue
+        if item.resolve() == self_path or item.suffix.lower() not in TEXT_SCAN_SUFFIXES:
+            continue
+        text = item.read_text(encoding="utf-8", errors="replace")
+        for lineno, line in enumerate(text.splitlines(), 1):
+            for pattern, label in PRIVATE_LEAK_PATTERNS:
+                if pattern.search(line):
+                    errors.append(f"{item.relative_to(SKILL_ROOT)}:{lineno}: {label}")
     return errors
 
 
@@ -213,6 +241,7 @@ def validate_skill() -> tuple[list[str], dict[str, str]]:
     errors.extend(check_openai_yaml(SKILL_ROOT / "agents/openai.yaml"))
     errors.extend(check_stdlib_and_zero_network())
     errors.extend(check_repo_hygiene())
+    errors.extend(check_public_privacy())
     return errors, meta
 
 
