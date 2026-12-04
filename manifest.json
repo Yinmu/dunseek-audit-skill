@@ -1,0 +1,40 @@
+{
+  "code": "dunseek-audit",
+  "version": "0.2.0",
+  "type": "skill",
+  "displayName": "Dunseek Audit · SkillHub 审核预检与安全盲审引擎",
+  "description": "纯 Python 标准库零联网只读安全审计与发布前预检 Skill：覆盖生财 SkillHub v2026-12-02.2 全量 37 条审核标准前置机检与 selfReview JSON 生成、Git 全量历史泄露与独立站零裸商业外链门禁、异模型只读盲审协议，以及第三方 AI Agent/MCP/Electron 应用（app.asar）遥测与 E2EE 验真。",
+  "examplePrompts": [
+    "帮我用 dunseek-audit 按 SkillHub 最新 37 条标准预检我本地的 Skill 目录，并生成可直接提交审核的 selfReview 清单。",
+    "准备把当前项目推到公开 GitHub 并部署独立站，帮我跑 Git 全历史泄露扫描、零裸商业外链检查，并按异模型只读盲审协议整理 P0 阻塞项。",
+    "帮我只读审计已安装的某款 AI 桌面端 .app 或开源 Agent 仓库，走 Source→Sink 复核确认是否存在默认遥测、跨目录读凭证或伪 E2EE。"
+  ],
+  "changelog": "v0.2.0：新增 SkillHub 37 条审核标准确定性预检与新链 selfReview JSON 直出引擎（skillhub_preflight.py，含目录/纯内存 ZIP、AST 别名与污点追踪、SVG 双扫、5 类依赖清单 K5 校验及盲审合并重算）、fail-closed Git 全历史与独立站零裸商业外链门禁（release_gate.py）、异模型只读盲审协议与 5 步 runEvents 运行进度上报；目录 fd 原子受限写盘，移除旧版写盘同步逻辑，运行时持久化巡检改为显式 --check-persistence opt-in，回归与属性自举测试扩充至 55+ 项。",
+  "runEvents": [
+    {
+      "key": "target_identified",
+      "name": "已确认审计对象与模式",
+      "when": "与用户确认本次审计目标类型和工作模式后上报"
+    },
+    {
+      "key": "deterministic_scan_done",
+      "name": "完成本地确定性机检",
+      "when": "本地纯标准库扫描脚本执行完成并汇总结构化结果后上报"
+    },
+    {
+      "key": "blind_review_done",
+      "name": "完成语义复核或异模型盲审",
+      "when": "完成 Source→Sink 调用链复核或异模型只读盲审语义判定后上报"
+    },
+    {
+      "key": "self_review_generated",
+      "name": "生成预检清单或分级报告",
+      "when": "生成 SkillHub selfReview 清单或 P0/P1/P2 分级门禁报告后上报"
+    },
+    {
+      "key": "recheck_passed",
+      "name": "P0 阻塞项复检清零",
+      "when": "修订后复跑校验确认全部 P0 阻塞项清零时上报"
+    }
+  ]
+}

@@ -222,14 +222,7 @@ def inspect_manifests(root: Path, include_vendor: bool) -> dict:
 
 
 def _sanitized_git_env() -> dict[str, str]:
-    env = dict(os.environ)
-    for k in ("GIT_EXTERNAL_DIFF", "GIT_DIFF_OPTS", "GIT_CONFIG", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT"):
-        env.pop(k, None)
-    env["GIT_PAGER"] = "cat"
-    env["GIT_CONFIG_NOSYSTEM"] = "1"
-    env["GIT_CONFIG_GLOBAL"] = os.devnull
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    return env
+    return audit_rules.sanitized_git_env()
 
 
 def _is_git_worktree(root: Path) -> bool:
@@ -481,17 +474,19 @@ def scan_directory(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Static security & telemetry auditor for AI agents and skills.")
-    parser.add_argument("target", help="Path to source directory or skill folder")
-    parser.add_argument("--json", help="Write full structured JSON report to path")
-    parser.add_argument("--include-vendor", action="store_true", help="Also scan dist/build/out directories")
-    parser.add_argument("--git-history", type=int, default=0, help="Scan last N git commits for added risks/deleted claims")
-    parser.add_argument("--git-diff", help="Scan a git diff range (e.g. v0.1.0..v0.2.0)")
+    parser = argparse.ArgumentParser(description="源码 / MCP / Skill 仓库只读安全与遥测审计器（纯标准库、零联网）。")
+    parser.add_argument("target", help="待审源码目录或 Skill 文件夹路径")
+    parser.add_argument("--json", help="可选：将完整结构化 JSON 报告安全写入指定路径（默认仅输出终端摘要，限定在当前目录或 --output-root 内且默认禁止覆盖既有文件）")
+    parser.add_argument("--output-root", help="可选：显式指定允许写入报告的安全根目录（默认为当前工作目录）")
+    parser.add_argument("--force", action="store_true", help="显式允许覆盖输出根目录内已存在的普通报告文件（仍禁止符号链接与越界路径）")
+    parser.add_argument("--include-vendor", action="store_true", help="同时扫描 dist/build/out 构建目录")
+    parser.add_argument("--git-history", type=int, default=0, help="扫描最近 N 次 Git 提交新增风险与被删隐私声明")
+    parser.add_argument("--git-diff", help="扫描指定 Git 差分范围（如 v0.1.0..v0.2.0）")
     args = parser.parse_args()
 
     target = Path(args.target)
     if not target.is_dir():
-        print(f"Error: target directory not found: {target}", file=sys.stderr)
+        print(f"错误：未找到待审目录：{target}", file=sys.stderr)
         return 2
 
     report = scan_directory(
@@ -501,22 +496,37 @@ def main() -> int:
         git_diff=args.git_diff,
     )
     if args.json:
-        out_path = Path(args.json)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        try:
+            saved = audit_rules.safe_write_json(
+                Path(args.json),
+                report,
+                forbidden_roots=[target],
+                allowed_root=Path(args.output_root) if args.output_root else None,
+                overwrite=args.force,
+            )
+            print(f"[scan_source] JSON 报告已安全写入：{saved}")
+        except ValueError as exc:
+            print(f"错误：{exc}", file=sys.stderr)
+            return 2
 
     print(
-        f"[scan_source] {report['target']} | commit={report['git_head']} | "
-        f"files={report['files_scanned']} | time={report['elapsed_seconds']}s"
+        f"[scan_source] 审计目标={target.resolve().name} | 提交={report['git_head']} | "
+        f"已扫文件={report['files_scanned']} | 耗时={report['elapsed_seconds']}s"
     )
-    print(f"  prod severity counts: {report['severity_counts_prod']}")
-    print(f"  telemetry deps: {[d['dep'] for d in report['manifests']['telemetry_deps']]}")
-    print(f"  lifecycle hooks: {len(report['manifests']['lifecycle_hooks'])} | symlinks={len(report['suspicious_symlinks'])} | oversized={len(report['oversized_skipped_files'])}")
-    print(f"  e2ee deps: {[d['dep'] for d in report['manifests']['e2ee_deps']]} | code_hits={report['e2ee_signals']['code_hits_count']}")
-    print(f"  telemetry domains: {report['domains']['telemetry_vendor']}")
-    print(f"  external domains ({len(report['domains']['external'])}): {report['domains']['external'][:15]}")
+    print(f"  生产代码告警统计 (prod/config/agent_instruction)：{report['severity_counts_prod']}")
+    print(f"  遥测相关依赖：{[d['dep'] for d in report['manifests']['telemetry_deps']]}")
+    print(
+        f"  安装生命周期钩子={len(report['manifests']['lifecycle_hooks'])} | "
+        f"可疑符号链接={len(report['suspicious_symlinks'])} | 超大跳过文件={len(report['oversized_skipped_files'])}"
+    )
+    print(
+        f"  强 E2EE 依赖：{[d['dep'] for d in report['manifests']['e2ee_deps']]} | "
+        f"代码原语命中={report['e2ee_signals']['code_hits_count']}"
+    )
+    print(f"  遥测厂商域名：{report['domains']['telemetry_vendor']}")
+    print(f"  其他外联域名（共 {len(report['domains']['external'])} 个，展示前 15 个）：{report['domains']['external'][:15]}")
     if report["contradictions"]:
-        print(f"  CONTRADICTIONS: {len(report['contradictions'])}")
+        print(f"  [!] 检测到声明与实现矛盾（共 {len(report['contradictions'])} 项）：")
         for c in report["contradictions"]:
             print(f"    - [{c['severity']}] {c['summary']}")
     return 0

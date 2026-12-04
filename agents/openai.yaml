@@ -1,8 +1,8 @@
 interface:
-  display_name: "Dunseek Audit · AI安全与隐私审计"
-  short_description: "只读安全审计 Skill：排查 Agent/MCP/Skill/Electron 应用的不知情转发、默认遥测、跨目录读凭证与远程中继 E2EE 可靠性"
+  display_name: "Dunseek Audit · SkillHub 审核预检与安全盲审引擎"
+  short_description: "纯 Python 标准库零联网只读安全审计 Skill：覆盖 SkillHub 37 条审核预检与 selfReview 生成、Git 全历史泄露与独立站零裸商业外链门禁、异模型只读盲审，以及第三方 AI 工具/Electron 应用遥测与 E2EE 验真"
   brand_color: "#D97706"
-  default_prompt: "使用 $dunseek-audit 对目标仓库或本地应用执行只读安全与隐私审计，严格走 Source→Sink 复核后再下结论。"
+  default_prompt: "使用 $dunseek-audit 对目标 Skill、公开仓库、独立站或第三方 AI 工具执行只读确定性预检与 Source→Sink / 异模型盲审复核。"
 
 policy:
   allow_implicit_invocation: true
